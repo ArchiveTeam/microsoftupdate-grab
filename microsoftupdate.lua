@@ -35,6 +35,7 @@ local discovered_outlinks = {}
 local discovered_items = {}
 local discovered_binaries = {}
 local discovered_updateids = {}
+local discovered_missing_revisions = {}
 local discovered_classifications = {}
 local discovered_periodic = {}
 local bad_items = {}
@@ -761,6 +762,7 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
           error("500 response did not list expected missing revision.")
         end
         context["missing_revision"] = true
+        discover_item(discovered_missing_revisions, item_name)
         return urls
       elseif string.match(url, "[%?&]op=") then
         return urls
@@ -1449,6 +1451,7 @@ wget.callbacks.finish = function(start_time, end_time, wall_time, numurls, total
     ["microsoftupdate-0ht48j5nl9fbsyhs?skipbloom=1"] = discovered_items,
     ["microsoftupdate-stash-binaries-j1vid2nfyvyr87qn?skipbloom=1"] = discovered_binaries,
     ["microsoftupdate-stash-updateids-79v5pmmyyrzolvjt?skipbloom=1"] = discovered_updateids,
+    ["microsoftupdate-stash-missing-revisions-s0ijekwejggsok83?skipbloom=1"] = discovered_missing_revisions,
     ["microsoftupdate-stash-classifications-h7g4q3w9x2n8c6vk?skipbloom=1"] = discovered_classifications,
     ["microsoftupdate-stash-periodic-3fdbcc9ad6b4efa0?skipbloom=1"] = discovered_periodic,
     ["urls-mkn69fkj7zufcejb"] = discovered_outlinks
