@@ -148,7 +148,8 @@ finish_item = function()
     end
     if not context["download_found"]
       and not context["metadata_seen"]
-      and not context["driver_set_seen"] then
+      and not context["driver_set_seen"]
+      and not context["missing_revision"] then
       error("Did not finish the catalog or metadata check.")
     end
     return true
@@ -605,7 +606,14 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
       status_code < 300
       or (
         status_code == 500
-        and string.match(url, "[%?&]revisionstart=[0-9]+&revisionend=[0-9]+")
+        and (
+          string.match(url, "[%?&]revisionstart=[0-9]+&revisionend=[0-9]+")
+          or (
+            item_type == "id"
+            and context["revision_item"]
+            and string.match(url, "^https://sws%.update%.microsoft%.com/")
+          )
+        )
       )
     )
     and not is_binary_item(item_type) then
@@ -732,6 +740,27 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
           end
         end
         context["revision_checks"] = context["revision_checks"] + 1
+        return urls
+      elseif status_code == 500 and context["revision_item"] then
+        local message = html_entities.decode(string.match(html, "<Message>(.-)</Message>") or "")
+        local missing = string.match(
+          message,
+          "Requested [0-9]+ returned [0-9]+ %(test content removed: [0-9]+%)%. Missing Revisions: (.+)"
+        )
+        if not missing then
+          error("Unexpected 500 response for revision item.")
+        end
+        local found_missing = false
+        for updateid, revision in string.gmatch(missing, "([0-9a-fA-F%-]+)%.([0-9]+)") do
+          if string.lower(updateid) == item_value and revision == context["revision"] then
+            found_missing = true
+            break
+          end
+        end
+        if not found_missing then
+          error("500 response did not list expected missing revision.")
+        end
+        context["missing_revision"] = true
         return urls
       elseif string.match(url, "[%?&]op=") then
         return urls
@@ -1235,7 +1264,14 @@ wget.callbacks.write_to_warc = function(url, http_stat)
       and (
         (
           http_stat["statcode"] == 500
-          and string.match(url["url"], "[%?&]revisionstart=[0-9]+&revisionend=[0-9]+")
+          and (
+            string.match(url["url"], "[%?&]revisionstart=[0-9]+&revisionend=[0-9]+")
+            or (
+              context["revision_item"]
+              and string.match(url["url"], "^https://sws%.update%.microsoft%.com/")
+              and string.match(read_file(http_stat["local_file"]), "Missing Revisions:") ~= nil
+            )
+          )
         )
         or (
           http_stat["statcode"] == 302
